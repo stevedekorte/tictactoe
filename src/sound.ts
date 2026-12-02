@@ -40,42 +40,42 @@ function tone(freq: number, start: number, dur: number, type: OscillatorType = "
 // once the first tap creates the AudioContext. If WebAudio can't decode them,
 // an <audio> element plays the file instead, and only if that fails too do we
 // fall back to a beep.
-//
-// The movie clips (X, O, win, tie) are gitignored and only present at home.
-// A published build has only the committed *_public sounds, so X and O fall
-// back to those; win and tie have none and beep.
 const SAMPLE_NAMES = ["X", "O", "win", "tie"] as const;
 type SampleName = (typeof SAMPLE_NAMES)[number];
-const PUBLIC_FALLBACK: Partial<Record<SampleName, string>> = { X: "X_public", O: "O_public" };
+
+// Which sounds to play:
+// - "private": the WarGames movie clips (X, O, win, tie). They are gitignored
+//   (home use only), so copy them into public/sounds/ before building.
+// - "public": the committed X_public and O_public sounds; win and tie beep.
+const SOUND_SET: keyof typeof SOUND_FILES = "private";
+
+const SOUND_FILES = {
+  private: { X: "X", O: "O", win: "win", tie: "tie" },
+  public: { X: "X_public", O: "O_public", win: null, tie: null },
+} satisfies Record<string, Record<SampleName, string | null>>;
 
 const fileUrl = (file: string) => `./sounds/${file}.wav`;
-const fetchWav = (file: string) =>
-  fetch(fileUrl(file)).then((r) =>
-    r.ok ? r.arrayBuffer().then((b) => ({ file, b })) : Promise.reject(new Error(`HTTP ${r.status}`)));
-
 const bytes = new Map<SampleName, Promise<ArrayBuffer>>();
 const buffers = new Map<SampleName, AudioBuffer>();
 const elements = new Map<SampleName, HTMLAudioElement>();
 
 for (const n of SAMPLE_NAMES) {
-  const alt = PUBLIC_FALLBACK[n];
-  const found = fetchWav(n).catch((err) => (alt ? fetchWav(alt) : Promise.reject(err)));
-  bytes.set(n, found.then((x) => x.b));
-  bytes.get(n)!.catch(() => {}); // a missing file is expected; decodeSamples reports it
-  // The <audio> element uses whichever file was found.
-  found.then(({ file }) => {
-    const el = new Audio(fileUrl(file));
-    el.preload = "auto";
-    elements.set(n, el);
-  }, () => {});
+  const file: string | null = SOUND_FILES[SOUND_SET][n];
+  if (!file) continue; // this set has no file for n: it beeps
+  const b = fetch(fileUrl(file)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`HTTP ${r.status}`))));
+  b.catch(() => {}); // a missing file is reported by decodeSamples and falls back to a beep
+  bytes.set(n, b);
+  const el = new Audio(fileUrl(file));
+  el.preload = "auto";
+  elements.set(n, el);
 }
 
 let decodeStarted = false;
 function decodeSamples(a: AudioContext): void {
   if (decodeStarted) return;
   decodeStarted = true;
-  for (const n of SAMPLE_NAMES) {
-    bytes.get(n)!
+  for (const [n, pending] of bytes) {
+    pending
       .then((b) => a.decodeAudioData(b.slice(0)))
       .then((buf) => buffers.set(n, buf))
       .catch((err) => console.warn(`[sound] WebAudio can't decode ${n}.wav, using <audio>`, err));
