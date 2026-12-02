@@ -40,19 +40,34 @@ function tone(freq: number, start: number, dur: number, type: OscillatorType = "
 // once the first tap creates the AudioContext. If WebAudio can't decode them,
 // an <audio> element plays the file instead, and only if that fails too do we
 // fall back to a beep.
+//
+// The movie clips (X, O, win, tie) are gitignored and only present at home.
+// A published build has only the committed *_public sounds, so X and O fall
+// back to those; win and tie have none and beep.
 const SAMPLE_NAMES = ["X", "O", "win", "tie"] as const;
 type SampleName = (typeof SAMPLE_NAMES)[number];
+const PUBLIC_FALLBACK: Partial<Record<SampleName, string>> = { X: "X_public", O: "O_public" };
 
-const url = (n: SampleName) => `./sounds/${n}.wav`;
+const fileUrl = (file: string) => `./sounds/${file}.wav`;
+const fetchWav = (file: string) =>
+  fetch(fileUrl(file)).then((r) =>
+    r.ok ? r.arrayBuffer().then((b) => ({ file, b })) : Promise.reject(new Error(`HTTP ${r.status}`)));
+
 const bytes = new Map<SampleName, Promise<ArrayBuffer>>();
 const buffers = new Map<SampleName, AudioBuffer>();
 const elements = new Map<SampleName, HTMLAudioElement>();
 
 for (const n of SAMPLE_NAMES) {
-  bytes.set(n, fetch(url(n)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`HTTP ${r.status}`)))));
-  const el = new Audio(url(n));
-  el.preload = "auto";
-  elements.set(n, el);
+  const alt = PUBLIC_FALLBACK[n];
+  const found = fetchWav(n).catch((err) => (alt ? fetchWav(alt) : Promise.reject(err)));
+  bytes.set(n, found.then((x) => x.b));
+  bytes.get(n)!.catch(() => {}); // a missing file is expected; decodeSamples reports it
+  // The <audio> element uses whichever file was found.
+  found.then(({ file }) => {
+    const el = new Audio(fileUrl(file));
+    el.preload = "auto";
+    elements.set(n, el);
+  }, () => {});
 }
 
 let decodeStarted = false;
@@ -85,7 +100,8 @@ function playSample(n: SampleName, fallback: () => void): void {
     src.start();
     return;
   }
-  const el = elements.get(n)!;
+  const el = elements.get(n);
+  if (!el) { fallback(); return; } // no file for this sound
   el.currentTime = 0;
   el.volume = volume;
   el.play().catch((err) => { console.warn(`[sound] can't play ${n}.wav, beeping`, err); fallback(); });
