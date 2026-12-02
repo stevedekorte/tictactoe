@@ -152,3 +152,39 @@ export function adapt(a: Adaptive, lead: number, opts: { canLower?: boolean } = 
   if (canLower && moved <= -LOWER_AT_LEAD) return { level: Math.max(0, a.level - 1), base: lead };
   return a;
 }
+
+// ------------------------------------------------- 0-player (AI vs AI) levels
+
+export interface DemoLevels {
+  level: Record<Mark, number>;
+  /** Games each AI has lost since its last level-up. */
+  losses: Record<Mark, number>;
+  /** Ties in a row. */
+  ties: number;
+}
+
+export const DEMO_RAISE_AFTER = 3;
+
+export const freshDemoLevels = (): DemoLevels => ({ level: { X: 0, O: 0 }, losses: { X: 0, O: 0 }, ties: 0 });
+
+/**
+ * After an AI-vs-AI game (`won` = winning mark, or null for a tie): an AI
+ * goes up a level after losing 3 games since its last level-up, and both go
+ * up after 3 ties in a row. Levels only rise, so the two ratchet up to
+ * perfect play. (Counting net wins would stall: two equal AIs trade wins and
+ * the gap random-walks, and from level 5 up nearly every game is a tie.)
+ */
+export function adaptDemo(d: DemoLevels, won: Mark | null): DemoLevels {
+  const level = { ...d.level }, losses = { ...d.losses };
+  let ties = d.ties;
+  const raise = (m: Mark) => { level[m] = Math.min(MAX_LEVEL, level[m] + 1); losses[m] = 0; };
+  if (won) {
+    ties = 0;
+    const loser = other(won);
+    if (++losses[loser] >= DEMO_RAISE_AFTER) raise(loser);
+  } else if (++ties >= DEMO_RAISE_AFTER) {
+    ties = 0;
+    raise("X"); raise("O");
+  }
+  return { level, losses, ties };
+}

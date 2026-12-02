@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { adapt, freshAdaptive, chooseMove, emptyGrid, isFull, MAX_LEVEL, winner, type Adaptive, type Cell, type Mark } from "../src/game.ts";
+import { adapt, adaptDemo, freshAdaptive, freshDemoLevels, chooseMove, emptyGrid, isFull, MAX_LEVEL, winner, type Adaptive, type Cell, type Mark } from "../src/game.ts";
 
 const parse = (s: string): Cell[] => [...s].map((c) => (c === "." ? null : (c as Mark)));
 
@@ -105,4 +105,28 @@ test("adaptive: canLower=false never lowers; level stays within bounds", () => {
   assert.deepEqual(run(freshAdaptive(3), [-3, -6, -9], { canLower: false }), [3, 3, 3]);
   assert.equal(run(freshAdaptive(MAX_LEVEL), [3, 6, 9]).at(-1), MAX_LEVEL);
   assert.equal(run(freshAdaptive(0), [-3, -6, -9]).at(-1), 0);
+});
+
+test("0 players: loser levels up after 3 losses, both after 3 ties in a row", () => {
+  let d = freshDemoLevels();
+  for (const w of ["X", "X", "O", "X"] as const) d = adaptDemo(d, w);
+  assert.deepEqual(d.level, { X: 0, O: 1 }); // O lost 3 -> up; X lost only 1
+  d = adaptDemo(adaptDemo(adaptDemo(d, null), null), "X"); // tie streak broken
+  assert.deepEqual(d.level, { X: 0, O: 1 });
+  d = adaptDemo(adaptDemo(adaptDemo(d, null), null), null);
+  assert.deepEqual(d.level, { X: 1, O: 2 });
+});
+
+test("0 players: a full demo reaches perfect play well before 100 ties", () => {
+  let d = freshDemoLevels(), ties = 0, tiesAtMax = 0;
+  while (ties < 100) {
+    const g = emptyGrid();
+    let t: Mark = "X";
+    while (!winner(g) && !isFull(g)) { g[chooseMove(g, t, d.level[t])] = t; t = t === "X" ? "O" : "X"; }
+    const w = winner(g)?.mark ?? null;
+    if (!w) { ties++; if (d.level.X === MAX_LEVEL && d.level.O === MAX_LEVEL) tiesAtMax++; }
+    d = adaptDemo(d, w);
+  }
+  assert.deepEqual(d.level, { X: MAX_LEVEL, O: MAX_LEVEL });
+  assert.ok(tiesAtMax >= 80, `only ${tiesAtMax} ties at max level`);
 });

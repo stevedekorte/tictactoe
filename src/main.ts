@@ -1,5 +1,5 @@
 import { Board, BoardContactPhase, type BoardContact } from "@board.fun/web-sdk";
-import { adapt, freshAdaptive, chooseMove, emptyGrid, isFull, other, winner, type Adaptive, type Cell, type Mark } from "./game";
+import { adapt, adaptDemo, freshAdaptive, freshDemoLevels, chooseMove, emptyGrid, isFull, other, winner, type Adaptive, type DemoLevels, type Cell, type Mark } from "./game";
 import { sound } from "./sound";
 import { addText, textWidth } from "./vectorfont";
 
@@ -59,12 +59,9 @@ let cpuTimer = 0;
 let roundTimer = 0;
 let demoRounds = 0; // 0-player mode speeds up every round
 
-// 0 players: each AI starts at level 1 (random) and goes up a level each
-// time the other AI gets 3 wins ahead of it since its last level-up. Only
-// raising, never lowering, so the two ratchet each other up until every game
-// is a tie.
-const fresh = (): Adaptive => freshAdaptive(0);
-let aiLevels: Record<Mark, Adaptive> = { X: fresh(), O: fresh() };
+// 0 players: each AI starts at level 1 (random) and ratchets up (see
+// adaptDemo) until both play perfectly and every game is a tie.
+let demoLevels: DemoLevels = freshDemoLevels();
 const DEMO_TIE_LIMIT = 100;
 let demoFinished = false;
 
@@ -139,7 +136,7 @@ function newRound(): void {
 
 /** Flash mode: play the whole game in one go and show only the result. */
 function playOutInstantly(): void {
-  while (screen === "play") place(chooseMove(grid, turn, aiLevels[turn].level), true);
+  while (screen === "play") place(chooseMove(grid, turn, demoLevels.level[turn]), true);
 }
 
 function startGame(m: Mode): void {
@@ -151,7 +148,7 @@ function startGame(m: Mode): void {
   human = Math.random() < 0.5 ? "X" : "O"; // 1 player: kept for the whole session
   demoRounds = 0;
   flashStartRound = -1;
-  aiLevels = { X: fresh(), O: fresh() };
+  demoLevels = freshDemoLevels();
   demoFinished = false;
   gameTypeStart = performance.now() + 80;
   slotState.clear();
@@ -187,11 +184,7 @@ function place(i: number, instant = false): void {
       if (w) sound.win(); else sound.tie();
     }, 350 * tempo());
     if (mode.players === 0) {
-      // Each AI adapts to how far the other is ahead of it.
-      aiLevels = {
-        X: adapt(aiLevels.X, score.O - score.X, { canLower: false }),
-        O: adapt(aiLevels.O, score.X - score.O, { canLower: false }),
-      };
+      demoLevels = adaptDemo(demoLevels, w?.mark ?? null);
       if (score.tie >= DEMO_TIE_LIMIT) { demoFinished = true; return; }
       roundTimer = window.setTimeout(newRound, flashStartRound >= 0 ? flashMs() : demoPauseMs());
       demoRounds++;
@@ -211,7 +204,7 @@ function scheduleCpu(): void {
     // AI's turn, and still the mark it was scheduled for.
     if (roundId !== myRound || screen !== "play" || turn !== myMark || !isCpuTurn()) return;
     if (inFlashMode()) return;
-    place(chooseMove(grid, turn, mode.players === 0 ? aiLevels[turn].level : difficulty.level));
+    place(chooseMove(grid, turn, mode.players === 0 ? demoLevels.level[turn] : difficulty.level));
   }, mode.players === 0 ? demoMoveMs() : 650 + Math.random() * 350);
 }
 
@@ -448,7 +441,7 @@ function statusLine(): string {
     if (mode.players === 1) return result.mark === human ? "YOU WIN!" : "AI WINS";
     return `${result.mark} WINS!`;
   }
-  if (mode.players === 0) return `X LEVEL ${aiLevels.X.level + 1} VS O LEVEL ${aiLevels.O.level + 1}`;
+  if (mode.players === 0) return `X LEVEL ${demoLevels.level.X + 1} VS O LEVEL ${demoLevels.level.O + 1}`;
   if (mode.players === 1) return isCpuTurn() ? "THINKING" : `YOUR TURN: ${human}`;
   return `${turn}'S TURN`;
 }
@@ -728,5 +721,5 @@ if (Board.isOnDevice) {
   get difficulty() { return { ...difficulty }; },
   get showBorder() { return showBorder; },
   get zeroUnlocked() { return zeroUnlockedAt !== null; },
-  get demo() { return { flashMode: inFlashMode(), flashMs: flashMs(), rounds: demoRounds, finished: demoFinished, levels: { X: aiLevels.X.level, O: aiLevels.O.level }, moveMs: demoMoveMs(), volume: demoVolume() }; },
+  get demo() { return { flashMode: inFlashMode(), flashMs: flashMs(), rounds: demoRounds, finished: demoFinished, levels: { X: demoLevels.level.X, O: demoLevels.level.O }, moveMs: demoMoveMs(), volume: demoVolume() }; },
 };
