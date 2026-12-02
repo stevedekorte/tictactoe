@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>Tic-Tac-Toe</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #111b1c;
+        overflow: hidden;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        animation: flicker 6s infinite;
+      }
+      /* CRT tube: a faint blue-grey glow creeping in from the screen edges. */
+      .crt {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        box-shadow:
+          inset 0 0 1.2vmin rgba(70, 110, 150, 0.35),
+          inset 0 0 7vmin rgba(50, 85, 120, 0.35);
+      }
+      @keyframes flicker {
+        0%, 100% { opacity: 1; }
+        47% { opacity: 1; }
+        48% { opacity: 0.93; }
+        49% { opacity: 1; }
+        80% { opacity: 0.97; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div class="crt"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

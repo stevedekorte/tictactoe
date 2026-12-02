@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.webapp.zip
+
+# The Piece Set Model is downloaded from dev.board.fun, not committed.
+public/model.tflite
+
+# Sound clips from the WarGames movie: home use only, never commit or publish.
+public/sounds/X.wav
+public/sounds/O.wav
+public/sounds/win.wav
+public/sounds/tie.wav
