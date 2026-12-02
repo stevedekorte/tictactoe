@@ -89,8 +89,9 @@ const demoMoveMs = () => Math.max(16, DEMO_MOVE_MS * SPEEDUP ** demoRounds);
 const demoPauseMs = () => Math.max(40, DEMO_PAUSE_MS * SPEEDUP ** demoRounds);
 const tempo = () => (mode.players === 0 ? demoMoveMs() / DEMO_MOVE_MS : 1);
 
-// 1 player: each round randomly decides whether the kid is X or O. X always
-// moves first, so when the AI is X it opens the round.
+// 1 player: the kid's side (X or O) is picked at random when the game starts
+// and kept until returning to the menu. Who opens alternates every round,
+// starting with X, so the AI opens every other round.
 let human: Mark = "X";
 let vs = { you: 0, ai: 0 }; // 1-player tally, independent of who had X
 const isCpuTurn = () => mode.players === 0 || (mode.players === 1 && turn !== human);
@@ -125,13 +126,8 @@ function newRound(): void {
   placed = Array(9).fill(null);
   result = null;
   screen = "play";
-  if (mode.players === 1) {
-    human = Math.random() < 0.5 ? "X" : "O";
-    turn = "X"; // X opens; if that's the AI, it moves first
-  } else {
-    turn = firstThisRound; // 2 and 0 players: alternate who opens
-    firstThisRound = other(firstThisRound);
-  }
+  turn = firstThisRound; // alternate who opens; in 1 player, the AI when it's its mark
+  firstThisRound = other(firstThisRound);
   if (inFlashMode()) {
     if (flashStartRound < 0) flashStartRound = demoRounds;
     const myRound = roundId;
@@ -152,6 +148,7 @@ function startGame(m: Mode): void {
   vs = { you: 0, ai: 0 };
   difficulty = freshAdaptive(0); // every session starts at level 1
   firstThisRound = "X";
+  human = Math.random() < 0.5 ? "X" : "O"; // 1 player: kept for the whole session
   demoRounds = 0;
   flashStartRound = -1;
   aiLevels = { X: fresh(), O: fresh() };
